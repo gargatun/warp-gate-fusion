@@ -1,0 +1,4 @@
+numpy==2.4.6
+cupy-cuda13x==14.0.1
+cuquantum-python-cu13==26.11.0
+custatevec-cu13==1.15.1
