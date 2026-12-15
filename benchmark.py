@@ -31,7 +31,7 @@ handle = sv.create()
 sv.set_stream(handle, stream.ptr)
 nvidia = two_triples(handle, x, gates)
 
-source = Path(__file__).with_name("kernel.cu").read_text()
+source = Path("kernel.cu").read_text()
 module = cp.RawModule(code=source, options=("--std=c++17",))
 kernel = module.get_function("fuse")
 weights = cp.ndarray((6, 4, 4), dtype=cp.complex64, memptr=module.get_global("U"))

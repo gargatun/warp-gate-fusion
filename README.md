@@ -4,7 +4,23 @@
 
 [CUDA kernel](kernel.cu) · [NumPy reference](reference.py) · [NVIDIA cuStateVec baseline](baseline.py) · [Benchmark](benchmark.py) · [Notebook](experiment.ipynb)
 
+## One circuit on a Tesla T4
+
+| Method | Median GPU time | Median Python call | Relative L2 error |
+|---|---:|---:|---:|
+| CuPy, one dense product | 538.624 µs | 569.694 µs | 2.05 × 10⁻⁷ |
+| NVIDIA cuStateVec, best of 63 variants | 640.320 µs | 644.242 µs | 1.49 × 10⁻⁷ |
+| Warp fusion, one CUDA kernel | **359.632 µs** | **365.055 µs** | 1.31 × 10⁻⁷ |
+
+On this input the fused kernel was **1.50×** as fast as CuPy and **1.78×** as fast as the quickest cuStateVec variant by median GPU time. Each method had 130 trials per timer, with the run order balanced. All used the same six gates and the same complex64 state in GPU memory. The [method medians](results/fixed_summary.csv), [raw timings](results/fixed_samples.csv) and [protocol](results/validation.md) cover one layout on one T4.
+
 ## Run
+
+### Colab
+
+Download [experiment.ipynb](experiment.ipynb), upload it to Colab, choose a fresh T4 runtime with CUDA 13 and run all cells. The notebook contains the source files. It uses Colab’s NumPy and CuPy installations.
+
+### Local GPU
 
 Use Linux with a compatible NVIDIA driver, CUDA 13, a GPU of compute capability 7.5 or later, and Python 3.12 or 3.13. The benchmark uses a single GPU. Run these commands from the repository root.
 
@@ -15,7 +31,11 @@ python -m pip install -r requirements.txt
 python benchmark.py
 ```
 
-The program prints the **median synchronized Python call time in microseconds** and the relative L2 error for each method. It runs one untimed call, then 31 timed calls per method. A device copy restores the original state before each call, outside the timer. Compilation, matrix preparation, memory allocation for the state and host transfers are outside the timer. The fixed method order makes this a small demonstration. Use the original study for balanced timings.
+The program prints the **median synchronized Python call time in microseconds** and the relative L2 error for each method. It runs one untimed call, then 31 timed calls per method. A device copy restores the original state before each call, outside the timer. The timer excludes compilation, matrix preparation, state allocation and host transfers.
+
+This short run uses three methods in a fixed order. The [saved notebook](results/t4.txt) measured 371.57 µs for warp fusion and 667.02 µs for cuStateVec, a ratio of 1.80×. The table above comes from a separate comparison that alternates methods and tests every contiguous partition of the six gates.
+
+### CPU only
 
 To evaluate the same circuit on a CPU, use NumPy.
 
@@ -29,7 +49,7 @@ print(result[:4])
 
 ## Read the kernel
 
-Number the six high address bits from left to right as A through F. Each row of the state has 65,536 columns. Fixing a column leaves 64 entries that can interact. The remaining 16 bits never change.
+Label the six high address bits from left to right as A through F. View the state as 64 rows and 65,536 columns. Fixing a column leaves 64 entries that can interact. The remaining 16 bits never change.
 
 The six matrices act on **AB, BC, CD, DE, EF, FA** in that order. Each matrix mixes four values. An eight-value lane handles two such quartets per gate. Three exchanges bring both target bits into the same lane before the next gate needs them.
 
@@ -46,13 +66,13 @@ During an exchange, bit pairs 00 and 11 keep their owners. Pairs 01 and 10 trade
 
 ## What the library does
 
-The CuPy baseline uses one precomputed 64 × 64 product. The cuStateVec baseline uses two precomputed 16 × 16 products on ABCD and DEFA. These two triples were the fastest confirmed cuStateVec choice for the matching calibration input in the original study. cuStateVec updates its input in place. The custom kernel writes into a separate buffer.
+The CuPy baseline uses one precomputed 64 × 64 product. The cuStateVec baseline uses two precomputed 16 × 16 products on ABCD and DEFA. The two-triple split also had the lowest cuStateVec median in the larger comparison. Reordering the last four axes to ADEF gave a small change from 641.46 to 640.32 µs. cuStateVec updates its input in place. The custom kernel writes into a separate buffer.
 
 A dense 64 × 64 product costs 64 complex products per output in a direct evaluation. The two triples cost 32. Applying the six small matrices in sequence costs 24. These counts describe the formulas. They do not measure the library's instructions.
 
-## Evidence
+## Earlier study for the Team 8 presentation
 
-The [validation record](results/validation.md) covers this compact source. The results below come from the earlier **generated CUDA implementation** used for the Team 8 presentation. The fixed example keeps the same six matrices, state and lane schedule as one calibration case. It uses a different exchange implementation and a different timer. The published ratios describe the original study.
+The original study used a CUDA code generator. This repository shows a fixed version of one calibration case with the same six matrices, state and lane schedule. We rewrote the exchange using bit masks. The figure below shows the original results on new inputs.
 
 ![T4 measurements for ten held-out cases at each width](results/width.png)
 
@@ -62,6 +82,6 @@ The [data guide](results/README.md) distinguishes calibration, held-out timings,
 
 ## Credits
 
-High Performance Python Lab, Skoltech, Team 8. Alexey Gorshkov, Matvey Zamula and Sergei Satsevich. The grouping question grew out of [Alexey's XOR-closed QAOA work](https://github.com/HarshkouAp/XOR-closed-QAOA/tree/b23e9d716eea0f9c528ffc169af5b7c627bc34e5). This example retains the full state. OpenAI Codex assisted with the implementation, tests, experiments, analysis and documentation.
+High Performance Python Lab, Skoltech, Team 8. Alexey Gorshkov, Matvey Zamula and Sergei Satsevich. The grouping question grew out of [Alexey's XOR-closed QAOA work](https://github.com/HarshkouAp/XOR-closed-QAOA/tree/b23e9d716eea0f9c528ffc169af5b7c627bc34e5). This example retains the full state. OpenAI Codex assisted with research, implementation, tests, measurements, analysis, documentation, slides and speech.
 
-See [CUDA warp shuffles](https://docs.nvidia.com/cuda/cuda-programming-guide/05-appendices/cpp-language-extensions.html), [CuPy custom kernels](https://docs.cupy.dev/en/stable/user_guide/kernel.html), [NVIDIA cuStateVec](https://docs.nvidia.com/cuda/cuquantum/latest/custatevec/index.html).
+See [CUDA warp shuffles](https://docs.nvidia.com/cuda/cuda-programming-guide/05-appendices/cpp-language-extensions.html), [CuPy custom kernels](https://docs.cupy.dev/en/stable/user_guide/kernel.html), [NVIDIA cuStateVec](https://docs.nvidia.com/cuda/cuquantum/26.06.0/python/bindings/generated/cuquantum.bindings.custatevec.apply_matrix.html).

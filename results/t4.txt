@@ -1,0 +1,5 @@
+GPU b'Tesla T4'
+Median Python call in microseconds, relative L2 error
+CuPy dense (709.337999978743, np.float64(2.0484400723615567e-07))
+cuStateVec (667.0230000054289, np.float64(1.4921242162920523e-07))
+Warp fusion (371.56700000195997, np.float64(1.3084255296559815e-07))
